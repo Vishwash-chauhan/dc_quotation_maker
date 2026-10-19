@@ -224,17 +224,17 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://wtqtnpjliyhcwxjkincj.supabase.co/rest/v1/quotations?on_conflict=quotation_id",
+        "url": "https://qvvrugqrexemhlobnkti.supabase.co/rest/v1/dc_quotations?on_conflict=quotation_id",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "apikey",
-              "value": "sb_publishable_JejvEEqBVuaYhS_6otvYuA_djCMsv-1"
+              "value": "sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC"
             },
             {
               "name": "Authorization",
-              "value": "Bearer sb_publishable_JejvEEqBVuaYhS_6otvYuA_djCMsv-1"
+              "value": "Bearer sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC"
             },
             {
               "name": "Content-Type",
@@ -288,17 +288,17 @@
     },
     {
       "parameters": {
-        "url": "https://wtqtnpjliyhcwxjkincj.supabase.co/rest/v1/quotations?select=quotation_id,host_name,event_date,created_at&order=created_at.desc&limit=100",
+        "url": "https://qvvrugqrexemhlobnkti.supabase.co/rest/v1/dc_quotations?select=quotation_id,host_name,event_date,created_at&order=created_at.desc&limit=100",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "apikey",
-              "value": "sb_publishable_JejvEEqBVuaYhS_6otvYuA_djCMsv-1"
+              "value": "sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC"
             },
             {
               "name": "Authorization",
-              "value": "Bearer sb_publishable_JejvEEqBVuaYhS_6otvYuA_djCMsv-1"
+              "value": "Bearer sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC"
             }
           ]
         },
@@ -364,17 +364,17 @@
     },
     {
       "parameters": {
-        "url": "=https://wtqtnpjliyhcwxjkincj.supabase.co/rest/v1/quotations?quotation_id=eq.{{ $json.query.id }}&limit=1",
+        "url": "=https://qvvrugqrexemhlobnkti.supabase.co/rest/v1/dc_quotations?quotation_id=eq.{{ $json.query.id }}&limit=1",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "apikey",
-              "value": "sb_publishable_JejvEEqBVuaYhS_6otvYuA_djCMsv-1"
+              "value": "sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC"
             },
             {
               "name": "Authorization",
-              "value": "Bearer sb_publishable_JejvEEqBVuaYhS_6otvYuA_djCMsv-1"
+              "value": "Bearer sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC"
             }
           ]
         },
@@ -487,6 +487,17 @@
           },
           {
             "node": "Prepare Supabase Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Supabase Data": {
+      "main": [
+        [
+          {
+            "node": "Save to Supabase",
             "type": "main",
             "index": 0
           }

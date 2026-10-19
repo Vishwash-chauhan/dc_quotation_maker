@@ -1226,6 +1226,10 @@
     const selectedTableBody = document.querySelector('#selectedTable tbody');
     const totalAmountEl = document.getElementById('totalAmount');
     const webhookEl = document.getElementById('webhookUrl');
+    const isLocalhost = ['localhost', '127.0.0.1', ''].includes(window.location.hostname) || window.location.protocol === 'file:';
+    if (isLocalhost && webhookEl) {
+      webhookEl.value = 'https://n8n.littlejalebis.com/webhook-test/dc';
+    }
     const hostNameEl = document.getElementById('hostName');
     const quoteIdEl = document.getElementById('quoteId');
 
@@ -2417,8 +2421,12 @@
     }
 
     document.getElementById('submitBtn').addEventListener('click', () => {
-      const url = webhookEl.value.trim();
+      const isLocalhost = ['localhost', '127.0.0.1', ''].includes(window.location.hostname) || window.location.protocol === 'file:';
+      const url = isLocalhost
+        ? 'https://n8n.littlejalebis.com/webhook-test/dc'
+        : (webhookEl.value.trim() || 'https://n8n.littlejalebis.com/webhook/dc');
       if (!url) { alert('Please set the n8n Webhook URL'); return }
+      console.log(`[Quotation] Submitting to (${isLocalhost ? 'development/test' : 'production'}):`, url);
       const payload = collectPayload();
       document.getElementById('statusText').textContent = 'Generating quotation PDF...';
       document.getElementById('spinner').classList.add('show');
@@ -2721,9 +2729,9 @@
     // ==================== LOAD EXISTING QUOTATION FUNCTIONALITY ====================
     // Temporarily disabled. Database access removed.
     /*
-    // Supabase access removed and feature disabled
-    const SUPABASE_URL = '';
-    const SUPABASE_KEY = '';
+    // Supabase credentials for dc_quotations table
+    const SUPABASE_URL = 'https://qvvrugqrexemhlobnkti.supabase.co/rest/v1/dc_quotations';
+    const SUPABASE_KEY = 'sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC';
     
     // Store all quotations for search filtering
     let allQuotations = [];
