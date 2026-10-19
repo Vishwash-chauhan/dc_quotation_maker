@@ -955,20 +955,19 @@
   <div class="container">
     <h1>Dahi Cheeni<small>Home-Style Catering · Quotation Maker</small></h1>
 
-    <!-- Load Existing Quotation Section - temporarily disabled
-  <div style="background:#f5f9ff; border:2px solid #2D3E50; border-radius:8px; padding:16px; margin-bottom:20px;">
-    <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-      <label style="margin:0; font-weight:600; white-space:nowrap;">Load Existing:</label>
-      <input id="quotationSearch" type="text" placeholder="Search quotations..." style="flex:1; min-width:200px; padding:10px; border-radius:6px; border:1px solid #ddd;" />
-      <select id="quotationSelect" style="flex:1; min-width:200px; padding:10px; border-radius:6px; border:1px solid #ddd;">
-        <option value="">-- New Quotation --</option>
-      </select>
-      <button id="loadQuotationBtn" type="button" style="background:#F6B27A; color:#2D3E50; padding:10px 16px; white-space:nowrap;">Load</button>
-      <button id="refreshListBtn" type="button" style="background:#666; padding:10px 12px;" title="Refresh list">↻</button>
+    <!-- Load & Search Existing Quotation Section -->
+    <div style="background:#fdf8f5; border:1.5px solid #d4b5a8; border-radius:8px; padding:16px; margin: 16px 0 24px 0;">
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <label style="margin:0; font-weight:700; color:#5c1a1a; white-space:nowrap;">🔍 Load Existing:</label>
+        <input id="quotationSearch" type="text" placeholder="Type to fuzzy search (name, date, ID)..." style="flex:1; min-width:200px; padding:10px 12px; border-radius:6px; border:1px solid #ccc; font-size:14px;" />
+        <select id="quotationSelect" style="flex:1.2; min-width:220px; padding:10px 12px; border-radius:6px; border:1px solid #ccc; font-size:14px; background:white;">
+          <option value="">-- New Quotation --</option>
+        </select>
+        <button id="loadQuotationBtn" type="button" style="background:#5c1a1a; color:white; padding:10px 18px; border-radius:6px; border:none; font-weight:600; cursor:pointer; white-space:nowrap;">Load</button>
+        <button id="refreshListBtn" type="button" style="background:#888; color:white; padding:10px 14px; border-radius:6px; border:none; cursor:pointer;" title="Refresh list from database">🔄</button>
+      </div>
+      <p class="muted" style="margin:8px 0 0 0; font-size:12px; color:#666;">Fuzzy search by host name, event date (e.g. 25/10), or quotation ID. Select a quotation to load and edit, or choose "-- New Quotation --" to start fresh.</p>
     </div>
-    <p class="muted" style="margin:8px 0 0 0; font-size:12px;">Search or select a previous quotation to load and modify, or start fresh with "New Quotation".</p>
-  </div>
-  -->
 
     <div>
       <div class="form-grid">
@@ -1219,6 +1218,9 @@
     const SHEET_ID = '1dQijjlam6sm3GxNXfTZoyMi2yzZl41pAe96Ygvjm_vI';
     const SHEET_NAME = 'Master Menu';
     const GVIZ_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEET_NAME)}`;
+    const SUPABASE_URL = 'https://qvvrugqrexemhlobnkti.supabase.co/rest/v1/dc_quotations';
+    const SUPABASE_KEY = 'sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC';
+    let currentLoadedQuotationId = null;
 
     let menuItems = []; // {Name,Description,Rate,...}
     const menuListEl = document.getElementById('menuList');
@@ -1375,23 +1377,60 @@
     function addImageUrl(url){ if(!url) return; galleryImages.unshift({url}); renderGallery(); }
     */
 
-    // Generate unique Quote ID counter from localStorage
-    function getNextQuoteCounter(hostName) {
-      const key = `quoteCounter_${hostName}`;
-      let count = localStorage.getItem(key);
-      count = (parseInt(count) || 0) + 1;
-      localStorage.setItem(key, count);
-      return String(count).padStart(3, '0');
-    }
-
-    function generateQuoteId() {
-      const hostName = hostNameEl.value.trim();
-      if (!hostName) {
+    // Generate unique Quote ID counter backed by database
+    async function generateQuoteId() {
+      // If currently editing an existing loaded quotation, preserve its ID
+      if (currentLoadedQuotationId && quoteIdEl.value === currentLoadedQuotationId) {
+        return;
+      }
+      const rawHost = hostNameEl.value.trim();
+      if (!rawHost) {
         quoteIdEl.value = '';
         return;
       }
-      const counter = getNextQuoteCounter(hostName);
-      quoteIdEl.value = `${hostName}${counter}`;
+      // Clean host name for prefix (alphanumeric only)
+      const cleanPrefix = rawHost.replace(/[^a-zA-Z0-9]/g, '');
+      if (!cleanPrefix) {
+        quoteIdEl.value = '';
+        return;
+      }
+
+      try {
+        // Query Supabase to find all existing quotation IDs starting with this prefix
+        const res = await fetch(`${SUPABASE_URL}?select=id&id=ilike.${encodeURIComponent(cleanPrefix)}%`, {
+          headers: {
+            'apikey': SUPABASE_KEY,
+            'Authorization': `Bearer ${SUPABASE_KEY}`
+          }
+        });
+        if (res.ok) {
+          const records = await res.json();
+          let maxNum = 0;
+          const pattern = new RegExp(`^${cleanPrefix}(\\d+)$`, 'i');
+          if (Array.isArray(records)) {
+            records.forEach(r => {
+              const match = (r.id || '').match(pattern);
+              if (match) {
+                const val = parseInt(match[1], 10);
+                if (val > maxNum) maxNum = val;
+              }
+            });
+          }
+          const nextNumStr = String(maxNum + 1).padStart(3, '0');
+          quoteIdEl.value = `${cleanPrefix}${nextNumStr}`;
+          console.log(`[Quote ID] Generated DB-unique ID: ${quoteIdEl.value}`);
+          return;
+        }
+      } catch (err) {
+        console.warn('Could not query Supabase for unique ID counter, using local fallback:', err);
+      }
+
+      // Fallback to localStorage counter if offline or network error
+      const key = `quoteCounter_${cleanPrefix}`;
+      let count = localStorage.getItem(key);
+      count = (parseInt(count, 10) || 0) + 1;
+      localStorage.setItem(key, count);
+      quoteIdEl.value = `${cleanPrefix}${String(count).padStart(3, '0')}`;
     }
 
     // Update Quote ID when host name changes
@@ -1406,7 +1445,7 @@
 
     function fetchSheet() {
       // Hardcoded menu items for offline/testing when the sheet is not public
-      const menuItems = [
+      menuItems = [
         // SOUPS
         { Name: "Velvety Cream of Tomato", Description: "A smooth tomato purée, delicately finished with cream and herbs.", PcsDisplay: "", Unit: "ml", Calculate: "0", Rate: 159, Category: "Soups", VegNonVeg: "Veg" },
         { Name: "Hariyali Shorba", Description: "A soothing green vegetable broth made of spinach & peas delicately seasoned with herbs and mild spices.", PcsDisplay: "", Unit: "ml", Calculate: "0", Rate: 159, Category: "Soups", VegNonVeg: "Veg" },
@@ -2492,6 +2531,7 @@
             document.getElementById('statusText').textContent = 'Quotation ready!';
             document.getElementById('spinner').classList.remove('show');
             showPdfModal(pdfUrl, filename);
+            if (typeof fetchQuotationsList === 'function') setTimeout(fetchQuotationsList, 1500);
           } else {
             // Handle legacy JSON response with PDF URL
             const data = response.data;
@@ -2726,76 +2766,135 @@
       makeRowDraggable(tr);
     }
 
-    // ==================== LOAD EXISTING QUOTATION FUNCTIONALITY ====================
-    // Temporarily disabled. Database access removed.
-    /*
-    // Supabase credentials for dc_quotations table
-    const SUPABASE_URL = 'https://qvvrugqrexemhlobnkti.supabase.co/rest/v1/dc_quotations';
-    const SUPABASE_KEY = 'sb_publishable_vB0rQx-oaO7OuUwZfcWoDw__jhhvbAC';
-    
-    // Store all quotations for search filtering
+    // ==================== LOAD & FUZZY SEARCH EXISTING QUOTATIONS ====================
     let allQuotations = [];
-    
+
+    // Advanced Fuzzy Matching Algorithm
+    function fuzzyScore(query, target) {
+      if (!query || !target) return 0;
+      const q = String(query).toLowerCase().trim();
+      const t = String(target).toLowerCase().trim();
+      if (!q || !t) return 0;
+
+      // Exact match
+      if (t === q) return 1000;
+      // Prefix match
+      if (t.startsWith(q)) return 500;
+      // Substring match
+      const subIdx = t.indexOf(q);
+      if (subIdx !== -1) return 300 - subIdx;
+
+      // Fuzzy character subsequence match
+      let qIdx = 0;
+      let score = 0;
+      let consecutive = 0;
+      for (let i = 0; i < t.length && qIdx < q.length; i++) {
+        if (t[i] === q[qIdx]) {
+          qIdx++;
+          consecutive++;
+          score += 15 + (consecutive * 10);
+        } else {
+          consecutive = 0;
+        }
+      }
+      return qIdx === q.length ? score : 0;
+    }
+
+    const MONTH_NAMES = {
+      '01': 'january jan', '02': 'february feb', '03': 'march mar', '04': 'april apr',
+      '05': 'may', '06': 'june jun', '07': 'july jul', '08': 'august aug',
+      '09': 'september sep sept', '10': 'october oct', '11': 'november nov', '12': 'december dec'
+    };
+
+    // Filter quotations using fuzzy search across Host Name, Date, and ID
+    function filterQuotations(searchTerm) {
+      const q = (searchTerm || '').trim();
+      if (!q) {
+        populateQuotationSelect(allQuotations);
+        return;
+      }
+
+      const qClean = q.replace(/[-/.\s]/g, '');
+
+      const scored = allQuotations.map(item => {
+        const id = item.id || '';
+        const host = item.host_name || '';
+        const date = item.event_date || '';
+
+        // Formats for flexible date matching
+        const dateClean = date.replace(/[-/.\s]/g, '');
+        let dateMonthText = date;
+        const dateParts = date.split(/[-/.]/);
+        if (dateParts.length >= 2) {
+          const mm = dateParts[1].padStart(2, '0');
+          if (MONTH_NAMES[mm]) {
+            dateMonthText += ` ${MONTH_NAMES[mm]}`;
+          }
+        }
+
+        const idScore = fuzzyScore(q, id);
+        const hostScore = fuzzyScore(q, host);
+        const dateScore = Math.max(
+          fuzzyScore(q, date),
+          fuzzyScore(q, dateMonthText),
+          fuzzyScore(qClean, dateClean)
+        );
+
+        const bestScore = Math.max(idScore, hostScore, dateScore);
+        return { item, score: bestScore };
+      }).filter(res => res.score > 0);
+
+      // Sort highest score first
+      scored.sort((a, b) => b.score - a.score);
+
+      populateQuotationSelect(scored.map(res => res.item));
+    }
+
     // Fetch list of quotations for dropdown
     async function fetchQuotationsList() {
       const select = document.getElementById('quotationSelect');
-      select.innerHTML = '<option value="">Loading...</option>';
+      if (select && allQuotations.length === 0) select.innerHTML = '<option value="">Loading quotations...</option>';
       
       try {
-        const response = await fetch(`${SUPABASE_URL}?select=quotation_id,host_name,event_date,created_at&order=created_at.desc&limit=100`, {
+        const response = await fetch(`${SUPABASE_URL}?select=id,host_name,event_date,created_at&order=created_at.desc&limit=200`, {
           headers: {
             'apikey': SUPABASE_KEY,
             'Authorization': `Bearer ${SUPABASE_KEY}`
           }
         });
-        if (!response.ok) throw new Error('Failed to fetch quotations');
+        if (!response.ok) throw new Error('HTTP ' + response.status);
         const data = await response.json();
         
-        // Store all quotations for search
         allQuotations = Array.isArray(data) ? data : [];
-        
-        // Clear search box
-        document.getElementById('quotationSearch').value = '';
-        
-        // Populate dropdown with all quotations
-        populateQuotationSelect(allQuotations);
+        const searchInput = document.getElementById('quotationSearch');
+        if (searchInput && searchInput.value.trim()) {
+          filterQuotations(searchInput.value);
+        } else {
+          populateQuotationSelect(allQuotations);
+        }
       } catch (err) {
-        console.error('Error fetching quotations:', err);
-        select.innerHTML = '<option value="">-- New Quotation --</option>';
+        console.error('Error fetching quotations list:', err);
+        if (select && allQuotations.length === 0) select.innerHTML = '<option value="">-- New Quotation --</option>';
       }
     }
     
     // Populate the dropdown with quotations
     function populateQuotationSelect(quotations) {
       const select = document.getElementById('quotationSelect');
+      if (!select) return;
       select.innerHTML = '<option value="">-- New Quotation --</option>';
       
       quotations.forEach(q => {
         const opt = document.createElement('option');
-        opt.value = q.quotation_id || '';
-        opt.textContent = `${q.quotation_id || 'N/A'} - ${q.host_name || 'Unknown'} (${q.event_date || 'No date'})`;
+        const qId = q.id || '';
+        opt.value = qId;
+        opt.textContent = `${qId} — ${q.host_name || 'No Name'} (${q.event_date || 'No Date'})`;
         select.appendChild(opt);
       });
-    }
-    
-    // Filter quotations based on search input
-    function filterQuotations(searchTerm) {
-      if (!searchTerm.trim()) {
-        // If search is empty, show all quotations
-        populateQuotationSelect(allQuotations);
-        return;
+
+      if (currentLoadedQuotationId) {
+        select.value = currentLoadedQuotationId;
       }
-      
-      const lowerSearch = searchTerm.toLowerCase();
-      const filtered = allQuotations.filter(q => {
-        const id = (q.quotation_id || '').toLowerCase();
-        const host = (q.host_name || '').toLowerCase();
-        const date = (q.event_date || '').toLowerCase();
-        
-        return id.includes(lowerSearch) || host.includes(lowerSearch) || date.includes(lowerSearch);
-      });
-      
-      populateQuotationSelect(filtered);
     }
     
     // Load a specific quotation by ID
@@ -2805,11 +2904,11 @@
         return;
       }
       
-      document.getElementById('statusText').textContent = 'Loading quotation...';
+      document.getElementById('statusText').textContent = `Loading quotation ${quotationId}...`;
       document.getElementById('spinner').classList.add('show');
       
       try {
-        const response = await fetch(`${SUPABASE_URL}?quotation_id=eq.${encodeURIComponent(quotationId)}&limit=1`, {
+        const response = await fetch(`${SUPABASE_URL}?id=eq.${encodeURIComponent(quotationId)}&limit=1`, {
           headers: {
             'apikey': SUPABASE_KEY,
             'Authorization': `Bearer ${SUPABASE_KEY}`
@@ -2818,12 +2917,12 @@
         if (!response.ok) throw new Error('Failed to fetch quotation');
         const data = await response.json();
         
-        // data is an array, get first item
         const q = Array.isArray(data) ? data[0] : data;
         if (!q) throw new Error('Quotation not found');
         
+        currentLoadedQuotationId = q.id || quotationId;
         populateForm(q);
-        document.getElementById('statusText').textContent = 'Quotation loaded successfully!';
+        document.getElementById('statusText').textContent = `Quotation ${currentLoadedQuotationId} loaded!`;
       } catch (err) {
         console.error('Error loading quotation:', err);
         document.getElementById('statusText').textContent = 'Failed to load quotation: ' + err.message;
@@ -2868,11 +2967,15 @@
         else console.warn(`Element #${id} not found`);
       }
       
-      // Parse event_date from dd/mm/yyyy to yyyy-mm-dd for input[type=date]
+      // Parse event_date from dd/mm/yyyy or yyyy-mm-dd for input[type=date]
       if (q.event_date) {
-        const parts = q.event_date.split('/');
+        const parts = q.event_date.split(/[-/]/);
         if (parts.length === 3) {
-          setFieldValue('eventDate', `${parts[2]}-${parts[1]}-${parts[0]}`);
+          if (parts[0].length === 4) {
+            setFieldValue('eventDate', `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`);
+          } else {
+            setFieldValue('eventDate', `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`);
+          }
         }
       }
       
@@ -2894,7 +2997,7 @@
       
       setFieldValue('pax', q.pax || '');
       setFieldValue('location', q.location || '');
-      setFieldValue('quoteId', q.quotation_id || '');
+      setFieldValue('quoteId', q.id || q.quotation_id || '');
       
       // Service fields
       setFieldValue('chefServers', q.chef_servers || '');
@@ -2925,13 +3028,16 @@
       // Load menu items
       if (q.items && Array.isArray(q.items)) {
         q.items.forEach(item => {
-          // Find matching menu item or add as custom
-          const menuIdx = menuItems.findIndex(m => m.Name === item.Name);
+          // Normalize dish name for accurate matching (trimmed & lowercase)
+          const targetName = (item.Name || '').trim().toLowerCase();
+          const menuIdx = menuItems.findIndex(m => (m.Name || '').trim().toLowerCase() === targetName);
           
           if (menuIdx !== -1) {
-            // Check the checkbox
+            // Check the checkbox in the menu list
             const cb = document.querySelector(`#m_${menuIdx}`);
-            if (cb) cb.checked = true;
+            if (cb) {
+              cb.checked = true;
+            }
             
             // Add to table with saved values
             addItemToTableWithData(menuItems[menuIdx], menuIdx, item);
@@ -3097,6 +3203,7 @@
     
     // Clear form for new quotation
     function clearForm() {
+      currentLoadedQuotationId = null;
       document.getElementById('eventDate').value = '';
       document.getElementById('hostName').value = '';
       document.getElementById('mobile').value = '';
@@ -3109,7 +3216,6 @@
       document.getElementById('cutlery').value = '';
       document.getElementById('chaffing').value = '';
       document.getElementById('conveyance').value = 'As Per Actual';
-      document.getElementById('venueCharges').value = '';
       document.getElementById('venueCharges').value = '';
       selectedImages = [];
       if (typeof renderSelectedPreview === 'function') renderSelectedPreview();
@@ -3125,26 +3231,38 @@
       updateTotal();
       updateSummary();
       document.getElementById('statusText').textContent = '';
+      const select = document.getElementById('quotationSelect');
+      if (select) select.value = '';
+      const search = document.getElementById('quotationSearch');
+      if (search) search.value = '';
     }
     
-    // Event listeners for load functionality
-    document.getElementById('loadQuotationBtn').addEventListener('click', () => {
+    // Event listeners for load & search functionality
+    document.getElementById('loadQuotationBtn')?.addEventListener('click', () => {
       const selectedId = document.getElementById('quotationSelect').value;
       loadQuotation(selectedId);
     });
+
+    document.getElementById('quotationSelect')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val) {
+        loadQuotation(val);
+      } else {
+        clearForm();
+      }
+    });
     
-    document.getElementById('refreshListBtn').addEventListener('click', () => {
+    document.getElementById('refreshListBtn')?.addEventListener('click', () => {
       fetchQuotationsList();
     });
     
-    // Search functionality for quotations
-    document.getElementById('quotationSearch').addEventListener('input', (e) => {
+    // Fuzzy search functionality for quotations
+    document.getElementById('quotationSearch')?.addEventListener('input', (e) => {
       filterQuotations(e.target.value);
     });
     
     // Load quotations list on page load
-    // fetchQuotationsList();
-    */
+    fetchQuotationsList();
   </script>
 </body>
 
