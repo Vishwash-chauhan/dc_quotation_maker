@@ -1024,7 +1024,7 @@
               <th style="width:70px;text-align:center">Qty</th>
               <th style="width:80px;text-align:center">Rate (₹)</th>
               <th style="width:90px;text-align:center">Amt (₹)</th>
-              <th style="width:90px;text-align:center">Pcs</th>
+              <th style="width:110px;text-align:center">Pcs</th>
               <th style="width:90px;text-align:center">Action</th>
             </tr>
           </thead>
@@ -1812,7 +1812,7 @@
     <td style="text-align:center"><input class="portions" type="number" min="0" value="1" style="width:55px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" /></td>
     <td style="text-align:center"><input class="rate" type="number" min="0" step="0.01" value="${rate}" style="width:70px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:right" /></td>
     <td style="text-align:center" class="amount">${formatCurrency(rate)}</td>
-    <td style="text-align:center" class="pcs-cell"><input class="pcs-override" type="text" value="${formatPcsCell(1, item['PcsDisplay'], item['Unit'])}" style="width:75px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" /></td>
+    <td style="text-align:center" class="pcs-cell">${renderPcsCellInputs(calcPcsNum(1, item['PcsDisplay']), getUnitStr(item['Unit']))}</td>
     <td style="text-align:center">
       <div style="display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap">
         <button class="icon-btn mobile-move upBtn" title="Move up" aria-label="Move up" style="padding:4px">
@@ -1964,12 +1964,7 @@
         }
       }
 
-      const pcsOverrideInput = tr.querySelector('.pcs-override');
-      if (pcsOverrideInput) {
-        pcsOverrideInput.addEventListener('input', () => {
-          tr.dataset.pcsOverridden = pcsOverrideInput.value.trim() ? '1' : '0';
-        });
-      }
+      bindPcsCellEvents(tr);
 
       // delete button (common for both)
       tr.querySelector('.deleteBtn').addEventListener('click', (e) => { handleDeleteRow(tr); });
@@ -2193,7 +2188,7 @@
     <td style="text-align:center"><input class="portions" type="number" min="0" value="${portions}" style="width:55px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" /></td>
     <td style="text-align:center"><input class="rate" type="number" min="0" step="0.01" value="${rate}" style="width:70px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:right" /></td>
     <td style="text-align:center" class="amount">${formatCurrency(portions * rate)}</td>
-    <td style="text-align:center" class="pcs-cell"><input class="pcs-override" type="text" value="${formatPcsCell(portions, pcsDisplay, unit)}" style="width:75px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" /></td>
+    <td style="text-align:center" class="pcs-cell">${renderPcsCellInputs(calcPcsNum(portions, pcsDisplay), getUnitStr(unit))}</td>
     <td style="text-align:center">
       <div style="display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap">
         <button class="icon-btn mobile-move upBtn" title="Move up" aria-label="Move up" style="padding:4px">
@@ -2282,9 +2277,9 @@
 
       const amt = portions * rate;
       tr.querySelector('.amount').textContent = formatCurrency(amt);
-      const pcsInput = tr.querySelector('.pcs-override');
-      if (pcsInput && tr.dataset.pcsOverridden !== '1') {
-        pcsInput.value = formatPcsCell(portions, tr.dataset.pcsDisplay, tr.dataset.unit);
+      const pcsValInput = tr.querySelector('.pcs-val');
+      if (pcsValInput && tr.dataset.pcsOverridden !== '1') {
+        pcsValInput.value = calcPcsNum(portions, tr.dataset.pcsDisplay);
       }
       updatePcsDisplay(tr);
       updateTotal();
@@ -2331,20 +2326,75 @@
 
       const amt = portions * rate;
       tr.querySelector('.amount').textContent = formatCurrency(amt);
-      const pcsInput = tr.querySelector('.pcs-override');
-      if (pcsInput && tr.dataset.pcsOverridden !== '1') {
-        pcsInput.value = formatPcsCell(portions, tr.dataset.pcsDisplay, tr.dataset.unit);
+      const pcsValInput = tr.querySelector('.pcs-val');
+      if (pcsValInput && tr.dataset.pcsOverridden !== '1') {
+        pcsValInput.value = calcPcsNum(portions, tr.dataset.pcsDisplay);
       }
       updateTotal();
     }
 
-    function formatPcsCell(qty, pcsDisplay, unit) {
+    function calcPcsNum(qty, pcsDisplay) {
       const pcsNum = extractNumber(pcsDisplay);
       if (!pcsNum) return '';
       const total = (Number(qty) || 0) * pcsNum;
-      const totalStr = Number.isInteger(total) ? String(total) : String(Number(total.toFixed(2)));
-      const unitStr = (unit && unit !== 'NA') ? ' ' + unit : '';
-      return totalStr + unitStr;
+      return Number.isInteger(total) ? String(total) : String(Number(total.toFixed(2)));
+    }
+
+    function getUnitStr(unit) {
+      return (unit && unit !== 'NA') ? unit : '';
+    }
+
+    function formatPcsCell(qty, pcsDisplay, unit) {
+      const val = calcPcsNum(qty, pcsDisplay);
+      if (!val) return '';
+      const u = getUnitStr(unit);
+      return u ? `${val} ${u}` : val;
+    }
+
+    function splitPcsString(pcsStr, fallbackUnit) {
+      const s = (pcsStr || '').toString().trim();
+      if (!s) return { val: '', unit: getUnitStr(fallbackUnit) };
+      const m = s.match(/^([\d.,]+)\s*(.*)$/);
+      if (m) {
+        return {
+          val: m[1].replace(/,/g, ''),
+          unit: m[2].trim() || getUnitStr(fallbackUnit)
+        };
+      }
+      return { val: '', unit: s };
+    }
+
+    function renderPcsCellInputs(val, unit) {
+      const safeVal = (val !== undefined && val !== null) ? String(val).replace(/"/g, '&quot;') : '';
+      const safeUnit = (unit !== undefined && unit !== null) ? String(unit).replace(/"/g, '&quot;') : '';
+      return `<div style="display:flex;gap:4px;align-items:center;justify-content:center;">` +
+        `<input class="pcs-val" type="number" min="0" step="any" value="${safeVal}" style="width:52px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" />` +
+        `<input class="pcs-unit-input" type="text" value="${safeUnit}" placeholder="unit" style="width:42px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" />` +
+        `</div>`;
+    }
+
+    function bindPcsCellEvents(tr) {
+      const pcsValInput = tr.querySelector('.pcs-val');
+      if (pcsValInput) {
+        pcsValInput.addEventListener('input', () => {
+          tr.dataset.pcsOverridden = pcsValInput.value.trim() ? '1' : '0';
+        });
+      }
+      const pcsUnitInput = tr.querySelector('.pcs-unit-input');
+      if (pcsUnitInput) {
+        pcsUnitInput.addEventListener('input', () => {
+          tr.dataset.unit = pcsUnitInput.value.trim();
+        });
+      }
+    }
+
+    function getRowPcsString(tr) {
+      const valEl = tr.querySelector('.pcs-val');
+      const unitEl = tr.querySelector('.pcs-unit-input');
+      const val = valEl ? valEl.value.trim() : '';
+      const unit = unitEl ? unitEl.value.trim() : '';
+      if (!val) return '';
+      return unit ? `${val} ${unit}` : val;
     }
 
     function updatePcsDisplay(tr) {
@@ -2429,8 +2479,8 @@
         const qty = Number(tr.querySelector('.portions') ? tr.querySelector('.portions').value : 0) || 0;
         const rateEl = tr.querySelector('.rate');
         const rate = rateEl ? Number(rateEl.value) : (Number(tr.dataset.rate) || 0);
-        const pcsEl = tr.querySelector('.pcs-override');
-        const pcs = pcsEl ? pcsEl.value.trim() : '';
+        const pcs = getRowPcsString(tr);
+        const unitVal = tr.querySelector('.pcs-unit-input')?.value.trim() ?? tr.dataset.unit ?? '';
         items.push({
           Name: name,
           Description: desc,
@@ -2440,10 +2490,9 @@
           Rate: rate,
           Amount: qty * rate,
           PcsDisplay: tr.dataset.pcsDisplay || '',
-          Unit: tr.dataset.unit || '',
+          Unit: unitVal,
           Calculate: tr.dataset.calculate || '1',
-          Pcs: pcs,
-          PcsOverridden: tr.dataset.pcsOverridden === '1'
+          Pcs: pcs
         });
       });
 
@@ -2799,12 +2848,7 @@
         updateRowAmount(tr);
       }
 
-      const pcsOverrideInput = tr.querySelector('.pcs-override');
-      if (pcsOverrideInput) {
-        pcsOverrideInput.addEventListener('input', () => {
-          tr.dataset.pcsOverridden = pcsOverrideInput.value.trim() ? '1' : '0';
-        });
-      }
+      bindPcsCellEvents(tr);
 
       tr.querySelector('.deleteBtn')?.addEventListener('click', () => { handleDeleteRow(tr); });
       const upBtn = tr.querySelector('.upBtn');
@@ -3120,7 +3164,7 @@
       tr.dataset.unit = unit;
       tr.dataset.calculate = calcFlag;
       tr.dataset.vegNonVeg = savedData.VegNonVeg || menuItem.VegNonVeg || 'Veg';
-      if (savedData.PcsOverridden === true || (savedData.Pcs !== undefined && savedData.Pcs !== '' && savedData.Pcs !== formatPcsCell(portions, basePcs, unit))) {
+      if (savedData.Pcs !== undefined && savedData.Pcs !== '' && savedData.Pcs !== formatPcsCell(portions, basePcs, unit)) {
         tr.dataset.pcsOverridden = '1';
       }
       
@@ -3159,7 +3203,7 @@
         <td><input class="rate" type="number" min="0" value="${rate}" style="width:60px;text-align:center"/></td>
         <td><input class="noOfPeople" type="number" min="0" value="${noOfPeople}" style="width:60px;text-align:center"/></td>
         <td class="amount col-right">${formatCurrency(amount)}</td>
-        <td style="text-align:center" class="pcs-cell"><input class="pcs-override" type="text" value="${(saved.Pcs !== undefined && saved.Pcs !== '') ? saved.Pcs : ''}" style="width:75px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" /></td>
+        <td style="text-align:center" class="pcs-cell">${(() => { const p = splitPcsString(saved.Pcs, ''); return renderPcsCellInputs(p.val, p.unit); })()}</td>
         <td style="text-align:center">
           <div style="display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap">
             <button class="icon-btn mobile-move upBtn" title="Move up" aria-label="Move up" style="padding:4px">
@@ -3195,7 +3239,7 @@
         <td><input class="portions" type="number" min="0" value="${portions}" style="width:50px;text-align:center"/></td>
         <td><input class="rate" type="number" min="0" value="${rate}" style="width:60px;text-align:center"/></td>
         <td class="amount col-right">${formatCurrency(amount)}</td>
-        <td style="text-align:center" class="pcs-cell"><input class="pcs-override" type="text" value="${(savedData.Pcs !== undefined && savedData.Pcs !== '') ? savedData.Pcs : formatPcsCell(portions, pcsDisplay, unit)}" style="width:75px;padding:4px;border:1px solid #ccc;border-radius:4px;text-align:center" /></td>
+        <td style="text-align:center" class="pcs-cell">${(() => { if (savedData.Pcs !== undefined && savedData.Pcs !== '') { const p = splitPcsString(savedData.Pcs, unit); return renderPcsCellInputs(p.val, p.unit); } return renderPcsCellInputs(calcPcsNum(portions, pcsDisplay), getUnitStr(unit)); })()}</td>
         <td style="text-align:center">
           <div style="display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap">
             <button class="icon-btn mobile-move upBtn" title="Move up" aria-label="Move up" style="padding:4px">
