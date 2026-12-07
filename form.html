@@ -3066,7 +3066,7 @@
       tr.dataset.rate = savedData.Rate || menuItem.Rate || 0;
       // convert stored pcs value back to per‑portion when calculate flag is on
       let basePcs = savedData.PcsDisplay || menuItem.PcsDisplay || '';
-      const portions = savedData.Portions || menuItem.Portions || 1;
+      const portions = savedData.Qty;
       const calcFlag = savedData.Calculate || menuItem.Calculate || '0';
       if (calcFlag === '1' && portions && basePcs) {
         const num = extractNumber(basePcs);
@@ -3131,7 +3131,7 @@
     function buildRegularRow(menuItem, savedData) {
       const name = menuItem.Name || '';
       const desc = savedData.Description || menuItem.Description || '';
-      const portions = savedData.Portions || 1;
+      const portions = savedData.Qty;
       const rate = savedData.Rate || menuItem.Rate || 0;
       // when Calculate is enabled the stored PcsDisplay is the *final* value (portions × per‑portion qty),
       // so we need to convert back to a base qty so the input doesn't get multiplied again on load.
